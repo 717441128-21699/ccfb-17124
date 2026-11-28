@@ -1,0 +1,901 @@
+<title>笛膜音色分析仪</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root {
+    --bg: #f6f4ef; --panel: #ffffff; --fg: #2b2620; --muted: #7a7264;
+    --accent: #b3541e; --accent-soft: #f3e2d4; --line: #e3ddd0;
+    --ok: #2e7d32; --warn: #b3541e; --bad: #b3261e; --info: #1565c0;
+    --bar-bg: #ece7db;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1c1a17; --panel: #26231f; --fg: #e8e2d6; --muted: #9a917f;
+      --accent: #e08a54; --accent-soft: #3d2c20; --line: #3a352c;
+      --ok: #7bc47f; --warn: #e0a054; --bad: #e57373; --info: #64b5f6;
+      --bar-bg: #332f28; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1a17; --panel: #26231f; --fg: #e8e2d6; --muted: #9a917f;
+    --accent: #e08a54; --accent-soft: #3d2c20; --line: #3a352c;
+    --ok: #7bc47f; --warn: #e0a054; --bad: #e57373; --info: #64b5f6;
+    --bar-bg: #332f28; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); }
+  h1 { font-size: 22px; margin: 8px 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  nav.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  nav.tabs button {
+    border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+    padding: 8px 14px; border-radius: 999px; font-size: 14px; cursor: pointer;
+  }
+  nav.tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 10px; }
+  label.field { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
+  select, input[type="file"]::file-selector-button {
+    background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; font-size: 14px;
+  }
+  button.btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 10px;
+    padding: 9px 18px; font-size: 14px; cursor: pointer;
+  }
+  button.btn.ghost { background: var(--panel); color: var(--fg); border: 1px solid var(--line); }
+  button.btn:disabled { opacity: 0.45; cursor: default; }
+  canvas.wave { width: 100%; height: 120px; background: var(--bar-bg); border-radius: 10px; }
+  canvas.curve { width: 100%; height: 340px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  table.notes { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.notes th, table.notes td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+  table.notes th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  table.notes tr { cursor: pointer; }
+  table.notes tbody tr:hover { background: var(--accent-soft); }
+  .buzzbar { height: 8px; border-radius: 4px; background: var(--bar-bg); overflow: hidden; min-width: 60px; }
+  .buzzbar > div { height: 100%; background: var(--accent); }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  .tag.ok { background: rgba(46,125,50,.15); color: var(--ok); }
+  .tag.dead { background: rgba(21,101,192,.15); color: var(--info); }
+  .tag.broken { background: rgba(179,38,30,.15); color: var(--bad); }
+  .tag.harsh { background: rgba(179,84,30,.15); color: var(--warn); }
+  .verdict { font-size: 20px; font-weight: 600; }
+  .verdict.tight { color: var(--info); }
+  .verdict.good { color: var(--ok); }
+  .verdict.loose { color: var(--warn); }
+  .progress { height: 6px; background: var(--bar-bg); border-radius: 3px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0%; background: var(--accent); transition: width .15s; }
+  .statgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .stat { background: var(--bar-bg); border-radius: 10px; padding: 10px 12px; }
+  .stat .v { font-size: 20px; font-weight: 600; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  ul.advice { margin: 8px 0; padding-left: 20px; line-height: 1.9; font-size: 14px; }
+  .radios { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+  .radios label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+
+<div class="wrap">
+  <h1>笛膜音色分析仪</h1>
+  <div class="sub">吹一段两个八度的音阶，分析笛膜松紧：逐音嗡音强度 · 破音定位 · 贴膜建议</div>
+
+  <nav class="tabs">
+    <button data-tab="record" class="active">吹奏录音</button>
+    <button data-tab="notes">逐音分析</button>
+    <button data-tab="curve">膜音曲线</button>
+    <button data-tab="advice">贴膜建议</button>
+  </nav>
+
+  <!-- 页 1：录音 -->
+  <section id="page-record">
+    <div class="card">
+      <h2>1. 获取吹奏音频</h2>
+      <div class="row">
+        <button class="btn ghost" id="btn-record">🎤 开始录音</button>
+        <label class="field">或上传音频文件
+          <input type="file" id="file-input" accept="audio/*">
+        </label>
+      </div>
+      <div class="row" style="margin-top:14px; border-top:1px solid var(--line); padding-top:14px;">
+        <span class="hint">没有笛子？合成一段测试音频：</span>
+      </div>
+      <div class="row">
+        <label class="field">调门
+          <select id="syn-key"></select>
+        </label>
+        <label class="field">笛膜松紧
+          <select id="syn-membrane"></select>
+        </label>
+        <label class="field">吹奏力度
+          <select id="syn-gain">
+            <option value="0.45">轻</option>
+            <option value="1" selected>中</option>
+            <option value="1.6">强</option>
+          </select>
+        </label>
+        <label class="field">房间混响
+          <select id="syn-reverb">
+            <option value="0" selected>无</option>
+            <option value="0.4">0.4 秒</option>
+            <option value="1.0">1.0 秒</option>
+          </select>
+        </label>
+        <button class="btn ghost" id="btn-synth">🧪 合成两个八度音阶</button>
+      </div>
+      <div class="hint" id="record-status" style="margin-top:10px;">请录音、上传或合成一段音阶（建议每个音吹 0.5–1 秒）。</div>
+    </div>
+
+    <div class="card" id="audio-card" hidden>
+      <h2>2. 回放与波形</h2>
+      <canvas class="wave" id="wave-canvas"></canvas>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn ghost" id="btn-play">▶ 播放</button>
+        <span class="hint" id="audio-info"></span>
+      </div>
+    </div>
+
+    <div class="card" id="analyze-card" hidden>
+      <h2>3. 分析笛膜</h2>
+      <div class="row">
+        <button class="btn" id="btn-analyze">开始分析</button>
+        <div class="progress" style="flex:1; min-width:120px;"><div id="analyze-progress"></div></div>
+      </div>
+      <div class="hint" id="analyze-status" style="margin-top:8px;">谐波与嗡音分析在 Web Worker 中进行，不卡顿界面。</div>
+    </div>
+  </section>
+
+  <!-- 页 2：逐音分析 -->
+  <section id="page-notes" hidden>
+    <div class="card">
+      <h2>逐音分析结果</h2>
+      <div class="hint" id="notes-summary">先在「吹奏录音」页完成分析。</div>
+      <div style="overflow-x:auto;">
+        <table class="notes" id="notes-table" hidden>
+          <thead>
+            <tr><th>#</th><th>音名</th><th>频率</th><th>音分偏差</th><th>嗡音强度</th><th>状态</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="hint" style="margin-top:8px;">点击任意一行可单独回放该音。音分偏差 ±5 以内为正常。</div>
+    </div>
+  </section>
+
+  <!-- 页 3：膜音曲线 -->
+  <section id="page-curve" hidden>
+    <div class="card">
+      <h2>膜音曲线（嗡音强度 × 音高）</h2>
+      <canvas class="curve" id="curve-canvas"></canvas>
+      <div class="statgrid" id="curve-stats" style="margin-top:10px;"></div>
+    </div>
+  </section>
+
+  <!-- 页 4：贴膜建议 -->
+  <section id="page-advice" hidden>
+    <div class="card">
+      <h2>总体判断</h2>
+      <div id="advice-verdict"><span class="hint">先在「吹奏录音」页完成分析。</span></div>
+      <div class="statgrid" id="advice-stats" style="margin-top:12px;"></div>
+    </div>
+    <div class="card" id="advice-detail-card" hidden>
+      <h2>问题定位</h2>
+      <div id="advice-problems"></div>
+    </div>
+    <div class="card" id="advice-wrinkle-card" hidden>
+      <h2>贴膜建议</h2>
+      <div class="hint" style="margin-bottom:8px;">看一下膜孔上褶皱的方向，选择最接近的情况：</div>
+      <div class="radios" id="wrinkle-radios">
+        <label><input type="radio" name="wrinkle" value="none"> 几乎没有褶皱</label>
+        <label><input type="radio" name="wrinkle" value="cross" checked> 横向细纹</label>
+        <label><input type="radio" name="wrinkle" value="long"> 竖向纹路</label>
+        <label><input type="radio" name="wrinkle" value="messy"> 杂乱不规则</label>
+      </div>
+      <ul class="advice" id="advice-list"></ul>
+    </div>
+  </section>
+</div>
+
+<script>
+// synth.js — 竹笛声音合成器：用于生成测试音频（不同调门 / 膜松紧 / 力度 / 混响）。
+// 物理近似模型：
+//   管体 = 谐波叠加（1/n 衰减 + 两个共振峰）
+//   笛膜 = 高频谐波增强（~3.2kHz 隆起）+ 与基音波形相乘的带通噪声（产生谐波周围的"嗡嗡"噪声裙）
+//   太紧 = 增强与噪声裙都弱（发闷，低音区膜振不起来）；太松 = 噪声裙过强 + 高音区破音
+// 纯函数，无 DOM 依赖；Node 测试与浏览器共用。
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function nextPow2(n) { let p = 1; while (p < n) p <<= 1; return p; }
+
+// 与 dsp.js 相同的 FFT（synth 独立携带，便于单独内联）
+function fft(re, im, inverse) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      let t = re[i]; re[i] = re[j]; re[j] = t;
+      t = im[i]; im[i] = im[j]; im[j] = t;
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (inverse ? 2 : -2) * Math.PI / len;
+    const wr = Math.cos(ang), wi = Math.sin(ang);
+    const half = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let cwr = 1, cwi = 0;
+      for (let k = 0; k < half; k++) {
+        const a = i + k, b = i + k + half;
+        const vr = re[b] * cwr - im[b] * cwi;
+        const vi = re[b] * cwi + im[b] * cwr;
+        re[b] = re[a] - vr; im[b] = im[a] - vi;
+        re[a] += vr; im[a] += vi;
+        const t = cwr * wr - cwi * wi;
+        cwi = cwr * wi + cwi * wr;
+        cwr = t;
+      }
+    }
+  }
+  if (inverse) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+}
+
+// 带通/低通噪声：频域整形
+function shapedNoise(len, sr, lo, hi, rand) {
+  const size = nextPow2(len);
+  const re = new Float64Array(size), im = new Float64Array(size);
+  for (let i = 0; i < len; i++) re[i] = rand() * 2 - 1;
+  fft(re, im, false);
+  const binHz = sr / size;
+  for (let k = 0; k <= size / 2; k++) {
+    const f = k * binHz;
+    const keep = f >= lo && f <= hi ? 1 : 0;
+    re[k] *= keep; im[k] *= keep;
+    if (k > 0 && k < size / 2) { re[size - k] *= keep; im[size - k] *= keep; }
+  }
+  fft(re, im, true);
+  // 归一化到 RMS≈0.5
+  let s = 0;
+  for (let i = 0; i < len; i++) s += re[i] * re[i];
+  const rms = Math.sqrt(s / len) || 1;
+  const out = new Float64Array(len);
+  for (let i = 0; i < len; i++) out[i] = (re[i] / rms) * 0.5;
+  return out;
+}
+
+const MEMBRANE_PRESETS = {
+  tight:     { boost: 0.70, skirt: 0.0025, deadLow: true,  brokenHigh: false, label: '太紧（发闷）' },
+  good:      { boost: 1.00, skirt: 0.0040, deadLow: false, brokenHigh: false, label: '合适' },
+  loose:     { boost: 1.60, skirt: 0.0120, deadLow: false, brokenHigh: false, label: '偏松' },
+  veryloose: { boost: 1.80, skirt: 0.0200, deadLow: false, brokenHigh: true,  label: '太松（炸/破音）' },
+};
+
+const DIZI_KEYS = {
+  C: { midi: 60, label: 'C调曲笛' },
+  D: { midi: 62, label: 'D调曲笛' },
+  F: { midi: 65, label: 'F调笛' },
+  G: { midi: 67, label: 'G调梆笛' },
+  A: { midi: 69, label: 'A调笛' },
+};
+
+// 两个八度的自然音阶（筒音起 15 音）
+const SCALE_STEPS = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24];
+
+function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+// 管体谐波幅度
+function bodyAmp(n, f) {
+  const formant = 1
+    + 0.30 * Math.exp(-Math.pow((f - 1200) / 600, 2))
+    + 0.20 * Math.exp(-Math.pow((f - 3000) / 900, 2));
+  return Math.pow(n, -0.9) * formant;
+}
+
+// 膜的高频增强形状（~3.0kHz 隆起）
+function membBump(f) {
+  if (f < 1200) return 0.03;
+  return Math.exp(-Math.pow((f - 3000) / 1500, 2));
+}
+
+function renderNote(out, sr, startSamp, f0, dur, gain, preset, opts) {
+  const N = Math.floor(dur * sr);
+  const rand = opts.rand;
+  const boost = opts.dead ? preset.boost * 0.06 : preset.boost;
+  const skirt = opts.dead ? preset.skirt * 0.15 : preset.skirt;
+  // 该音的谐波表
+  const harmonics = [];
+  for (let n = 1; n * f0 < 9500 && n <= 64; n++) {
+    const f = n * f0;
+    const a = bodyAmp(n, f) * (1 + boost * membBump(f));
+    harmonics.push({ f, a, phase: rand() * 2 * Math.PI });
+  }
+  // 膜噪声裙：与基音波形逐点相乘的带通噪声
+  const bandNoise = shapedNoise(N, sr, 1500, 8000, rand);
+  const breath = shapedNoise(N, sr, 100, 1100, rand);
+  const broken = opts.broken;
+  const vibDepth = broken ? 0.035 : 0.0046;   // 破音：大幅音高晃动；正常：±8 音分颤音
+  const vibRate = broken ? 6.8 : 5.5;
+  const vibPhase = rand() * 2 * Math.PI;
+  const att = Math.floor(0.03 * sr), rel = Math.floor(0.06 * sr);
+  let maxAbs = 0;
+  const tmp = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const t = i / sr;
+    const vib = 1 + vibDepth * Math.sin(2 * Math.PI * vibRate * t + vibPhase);
+    let env = 1;
+    if (i < att) env = 0.5 - 0.5 * Math.cos(Math.PI * i / att);
+    else if (i > N - rel) env = 0.5 + 0.5 * Math.cos(Math.PI * (i - (N - rel)) / rel);
+    let tone = 0;
+    for (const h of harmonics) {
+      h.phase += 2 * Math.PI * h.f * vib / sr;
+      tone += h.a * Math.sin(h.phase);
+    }
+    let sample = tone + skirt * 14 * tone * bandNoise[i] + 0.030 * breath[i];
+    if (broken) {
+      // 破音：振幅塌陷 + 额外噪声喷发
+      const w = Math.sin(2 * Math.PI * vibRate * t + 1.0);
+      sample = sample * (0.55 + 0.45 * w * w) + 0.35 * (rand() * 2 - 1) * env;
+    }
+    sample *= env * gain;
+    tmp[i] = sample;
+    if (Math.abs(sample) > maxAbs) maxAbs = Math.abs(sample);
+  }
+  // 归一化到统一峰值后写入
+  const scale = maxAbs > 0 ? (0.55 * gain) / maxAbs : 0;
+  for (let i = 0; i < N; i++) {
+    const idx = startSamp + i;
+    if (idx < out.length) out[idx] += tmp[i] * scale;
+  }
+}
+
+// 指数衰减混响（FFT 卷积）
+function applyReverb(samples, sr, rt60, wet, rand) {
+  if (rt60 <= 0.01) return samples;
+  const irLen = Math.floor(rt60 * sr);
+  const ir = new Float64Array(irLen);
+  for (let i = 0; i < irLen; i++) {
+    ir[i] = (rand() * 2 - 1) * Math.exp(-6.9078 * i / irLen);
+  }
+  let e = 0;
+  for (let i = 0; i < irLen; i++) e += ir[i] * ir[i];
+  const norm = 1 / Math.sqrt(e || 1);
+  const size = nextPow2(samples.length + irLen);
+  const re = new Float64Array(size), im = new Float64Array(size);
+  const hre = new Float64Array(size), him = new Float64Array(size);
+  re.set(samples); hre.set(ir);
+  fft(re, im, false); fft(hre, him, false);
+  for (let i = 0; i < size; i++) {
+    const a = re[i], b = im[i], c = hre[i] * norm, d = him[i] * norm;
+    re[i] = a * c - b * d;
+    im[i] = a * d + b * c;
+  }
+  fft(re, im, true);
+  const out = new Float64Array(samples.length);
+  for (let i = 0; i < samples.length; i++) out[i] = samples[i] + wet * re[i];
+  return out;
+}
+
+/**
+ * 合成一段两个八度的音阶。
+ * opts: { key='D', membrane='good', rt60=0, gain=1, sr=44100, seed=1234, noteDur=0.7, gap=0.15 }
+ * 返回 { samples: Float32Array, sr, midis }
+ */
+function synthScale(opts) {
+  const o = opts || {};
+  const sr = o.sr || 44100;
+  const key = DIZI_KEYS[o.key || 'D'];
+  const preset = MEMBRANE_PRESETS[o.membrane || 'good'];
+  const gain = o.gain == null ? 1 : o.gain;
+  const rt60 = o.rt60 || 0;
+  const noteDur = o.noteDur || 0.7;
+  const gap = o.gap == null ? 0.15 : o.gap;
+  const rand = mulberry32(o.seed || 1234);
+
+  const midis = SCALE_STEPS.map(s => key.midi + s);
+  const total = Math.ceil((midis.length * (noteDur + gap) + rt60 + 0.5) * sr);
+  const out = new Float64Array(total);
+  const nNotes = midis.length;
+  midis.forEach((midi, idx) => {
+    const f0 = midiToFreq(midi);
+    const startSamp = Math.floor(idx * (noteDur + gap) * sr);
+    // 低音区（最低 3 音）膜振不起来；高音区（最高 3 音）太松时破音
+    const dead = preset.deadLow && idx < 3;
+    const broken = preset.brokenHigh && idx >= nNotes - 3;
+    renderNote(out, sr, startSamp, f0, noteDur, gain, preset, { rand, dead, broken });
+  });
+  const wet = rt60 > 0.01 ? 0.35 : 0;
+  const wet_sig = applyReverb(out, sr, rt60, wet, rand);
+  // 整体峰值归一（保留相对力度：gain 已体现在各音内）
+  let peak = 0;
+  for (let i = 0; i < wet_sig.length; i++) if (Math.abs(wet_sig[i]) > peak) peak = Math.abs(wet_sig[i]);
+  const samples = new Float32Array(wet_sig.length);
+  const sc = peak > 0 ? 0.85 / peak : 1;
+  for (let i = 0; i < wet_sig.length; i++) samples[i] = wet_sig[i] * sc * Math.min(1, 0.35 + 0.65 * gain);
+  return { samples, sr, midis };
+}
+
+</script>
+<script>
+const WORKER_SRC = "// dsp.js — 笛膜分析 DSP 核心。纯函数，无 DOM 依赖。\n// 同一份代码被 Node 测试直接 import，也被 build.mjs 内联进 Web Worker。\n\n// ---------- 基础：FFT ----------\n\nfunction nextPow2(n) {\n  let p = 1;\n  while (p < n) p <<= 1;\n  return p;\n}\n\n// 原地迭代 radix-2 FFT（逆变换设 inverse=true）\nfunction fft(re, im, inverse) {\n  const n = re.length;\n  for (let i = 1, j = 0; i < n; i++) {\n    let bit = n >> 1;\n    for (; j & bit; bit >>= 1) j ^= bit;\n    j ^= bit;\n    if (i < j) {\n      let t = re[i]; re[i] = re[j]; re[j] = t;\n      t = im[i]; im[i] = im[j]; im[j] = t;\n    }\n  }\n  for (let len = 2; len <= n; len <<= 1) {\n    const ang = (inverse ? 2 : -2) * Math.PI / len;\n    const wr = Math.cos(ang), wi = Math.sin(ang);\n    const half = len >> 1;\n    for (let i = 0; i < n; i += len) {\n      let cwr = 1, cwi = 0;\n      for (let k = 0; k < half; k++) {\n        const a = i + k, b = i + k + half;\n        const vr = re[b] * cwr - im[b] * cwi;\n        const vi = re[b] * cwi + im[b] * cwr;\n        re[b] = re[a] - vr; im[b] = im[a] - vi;\n        re[a] += vr; im[a] += vi;\n        const t = cwr * wr - cwi * wi;\n        cwi = cwr * wi + cwi * wr;\n        cwr = t;\n      }\n    }\n  }\n  if (inverse) {\n    for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }\n  }\n}\n\n// 实序列自相关（经 FFT），返回 r[0..N-1]\nfunction autocorr(x) {\n  const N = x.length;\n  const size = nextPow2(2 * N);\n  const re = new Float64Array(size);\n  const im = new Float64Array(size);\n  re.set(x);\n  fft(re, im, false);\n  for (let i = 0; i < size; i++) {\n    re[i] = re[i] * re[i] + im[i] * im[i];\n    im[i] = 0;\n  }\n  fft(re, im, true);\n  return re.subarray(0, N);\n}\n\n// ---------- 音高：YIN（FFT 加速） ----------\n\nconst YIN_THRESHOLD = 0.15;\n\nfunction yinFrame(frame, sr, minF, maxF) {\n  const N = frame.length;\n  const r = autocorr(frame);\n  const maxTau = Math.min(N - 2, Math.floor(sr / minF));\n  const minTau = Math.max(2, Math.floor(sr / maxF));\n  if (maxTau <= minTau) return { f0: 0, conf: 0 };\n  // 差分函数 d(tau) ≈ 2*(r[0]-r[tau])（稳态信号近似）\n  const d = new Float64Array(maxTau + 1);\n  for (let tau = 1; tau <= maxTau; tau++) d[tau] = 2 * (r[0] - r[tau]);\n  // 累积均值归一化\n  const cmnd = new Float64Array(maxTau + 1);\n  cmnd[0] = 1;\n  let run = 0;\n  for (let tau = 1; tau <= maxTau; tau++) {\n    run += d[tau];\n    cmnd[tau] = run > 0 ? (d[tau] * tau) / run : 1;\n  }\n  // 第一个低于阈值且为局部最小的 tau\n  let tau = -1;\n  for (let t = minTau; t <= maxTau; t++) {\n    if (cmnd[t] < YIN_THRESHOLD) {\n      while (t + 1 <= maxTau && cmnd[t + 1] < cmnd[t]) t++;\n      tau = t;\n      break;\n    }\n  }\n  if (tau < 0) { // 退化为全局最小\n    let best = Infinity;\n    for (let t = minTau; t <= maxTau; t++) {\n      if (cmnd[t] < best) { best = cmnd[t]; tau = t; }\n    }\n  }\n  // 抛物线插值\n  let tauEst = tau;\n  if (tau > 1 && tau < maxTau) {\n    const s0 = cmnd[tau - 1], s1 = cmnd[tau], s2 = cmnd[tau + 1];\n    const denom = s0 - 2 * s1 + s2;\n    if (Math.abs(denom) > 1e-12) tauEst = tau + 0.5 * (s0 - s2) / denom;\n  }\n  const conf = Math.max(0, Math.min(1, 1 - cmnd[tau]));\n  return { f0: tauEst > 0 ? sr / tauEst : 0, conf };\n}\n\n// ---------- 帧级音高/能量轨迹 ----------\n\nfunction pitchTrack(samples, sr, opts) {\n  const win = (opts && opts.win) || 4096;\n  const hop = (opts && opts.hop) || 1024;\n  const minF = (opts && opts.minF) || 70;\n  const maxF = (opts && opts.maxF) || 2000;\n  const nFrames = Math.max(0, Math.floor((samples.length - win) / hop) + 1);\n  // 第一遍：RMS\n  const rms = new Float64Array(nFrames);\n  let maxRms = 0;\n  for (let i = 0; i < nFrames; i++) {\n    let s = 0;\n    const off = i * hop;\n    for (let j = 0; j < win; j++) { const v = samples[off + j]; s += v * v; }\n    rms[i] = Math.sqrt(s / win);\n    if (rms[i] > maxRms) maxRms = rms[i];\n  }\n  const rmsThresh = Math.max(1e-5, maxRms * 0.06);\n  // Hann 窗\n  const hann = new Float64Array(win);\n  for (let j = 0; j < win; j++) hann[j] = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / (win - 1));\n  const frame = new Float64Array(win);\n  const frames = [];\n  const onProg = opts && opts.onProgress;\n  for (let i = 0; i < nFrames; i++) {\n    if (onProg && (i & 63) === 0) onProg(0.05 + 0.45 * (i / Math.max(1, nFrames)));\n    const voicedEnough = rms[i] > rmsThresh;\n    let f0 = 0, conf = 0;\n    if (voicedEnough) {\n      const off = i * hop;\n      for (let j = 0; j < win; j++) frame[j] = samples[off + j] * hann[j];\n      const r = yinFrame(frame, sr, minF, maxF);\n      f0 = r.f0; conf = r.conf;\n    }\n    frames.push({ t: (i * hop + win / 2) / sr, f0, conf, rms: rms[i], voiced: voicedEnough && conf > 0.55 && f0 > 0 });\n  }\n  return { frames, hop: hop / sr, maxRms };\n}\n\n// ---------- 音符切分 ----------\n\nfunction freqToMidi(f) { return 69 + 12 * Math.log2(f / 440); }\nfunction midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }\n\nconst NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];\nfunction midiToName(m) {\n  const r = ((m % 12) + 12) % 12;\n  return NOTE_NAMES[r] + (Math.floor(m / 12) - 1);\n}\n\nfunction segmentNotes(frames, hopSec, maxRms) {\n  const events = [];\n  let cur = null;       // {midi, startIdx, lastIdx, frames:[]}\n  let pending = null;   // 候选新音（去抖）\n  let gap = 0;\n  const MAX_GAP = 3;    // 允许音内短暂无声帧\n  const DEBOUNCE = 2;   // 音高变化需连续确认的帧数\n  const minRms = Math.max(1e-5, (maxRms || 1) * 0.18); // 事件峰值能量下限，滤掉噪声伪音\n\n  function closeCur(endIdx) {\n    if (!cur) return;\n    const dur = (endIdx - cur.startIdx + 1) * hopSec;\n    let peak = 0, confSum = 0;\n    for (const f of cur.frames) {\n      if (f.rms > peak) peak = f.rms;\n      confSum += f.conf;\n    }\n    const meanConf = confSum / cur.frames.length;\n    if (dur >= 0.15 && cur.frames.length >= 3 && peak >= minRms && meanConf >= 0.55) {\n      events.push({ midi: cur.midi, startIdx: cur.startIdx, endIdx, frames: cur.frames });\n    }\n    cur = null;\n  }\n\n  for (let i = 0; i < frames.length; i++) {\n    const fr = frames[i];\n    if (!fr.voiced) {\n      if (cur) {\n        gap++;\n        if (gap > MAX_GAP) { closeCur(cur.lastIdx); pending = null; }\n      }\n      continue;\n    }\n    gap = 0;\n    const m = Math.round(freqToMidi(fr.f0));\n    if (!cur) {\n      cur = { midi: m, startIdx: i, lastIdx: i, frames: [fr] };\n      pending = null;\n    } else if (m === cur.midi) {\n      cur.lastIdx = i;\n      cur.frames.push(fr);\n      pending = null;\n    } else {\n      if (pending && pending.midi === m) {\n        pending.count++;\n        pending.frames.push(fr);\n      } else {\n        pending = { midi: m, count: 1, firstIdx: i, frames: [fr] };\n      }\n      if (pending.count >= DEBOUNCE) {\n        closeCur(pending.firstIdx - 1);\n        cur = { midi: m, startIdx: pending.firstIdx, lastIdx: i, frames: pending.frames.slice() };\n        pending = null;\n      } else {\n        // 未确认的变化帧暂归入当前音（边界在确认时回退）\n        cur.lastIdx = i;\n      }\n    }\n  }\n  if (cur) closeCur(cur.lastIdx);\n  return events;\n}\n\n// ---------- 单音分析 ----------\n\nfunction median(arr) {\n  if (!arr.length) return 0;\n  const a = Float64Array.from(arr).sort();\n  const mid = a.length >> 1;\n  return a.length % 2 ? a[mid] : 0.5 * (a[mid - 1] + a[mid]);\n}\n\n// Welch 平均幅度谱\nfunction welchSpectrum(samples, s0, s1, sr, win) {\n  const hop = win >> 1;\n  const hann = new Float64Array(win);\n  for (let j = 0; j < win; j++) hann[j] = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / (win - 1));\n  const nBins = win / 2 + 1;\n  const acc = new Float64Array(nBins);\n  let count = 0;\n  const re = new Float64Array(win);\n  const im = new Float64Array(win);\n  for (let off = s0; off + win <= s1; off += hop) {\n    for (let j = 0; j < win; j++) re[j] = samples[off + j] * hann[j];\n    im.fill(0);\n    fft(re, im, false);\n    for (let k = 0; k < nBins; k++) acc[k] += Math.hypot(re[k], im[k]);\n    count++;\n  }\n  if (count === 0) return null;\n  for (let k = 0; k < nBins; k++) acc[k] /= count;\n  return acc;\n}\n\n// 谐波峰值拾取：在 n*f0 附近搜索局部峰，抛物线插值幅度\nfunction pickHarmonics(mag, sr, f0, fMax) {\n  const win = (mag.length - 1) * 2;\n  const binHz = sr / win;\n  const harmonics = [];\n  for (let n = 1; n * f0 <= fMax; n++) {\n    const fc = n * f0;\n    const half = Math.min(0.35 * f0, Math.max(0.02 * fc, 2 * binHz));\n    const b0 = Math.max(1, Math.round((fc - half) / binHz));\n    const b1 = Math.min(mag.length - 2, Math.round((fc + half) / binHz));\n    let bi = b0, bv = -1;\n    for (let b = b0; b <= b1; b++) {\n      if (mag[b] > bv) { bv = mag[b]; bi = b; }\n    }\n    // 抛物线插值（对数幅度）定位峰\n    let amp = mag[bi];\n    if (bi > 0 && bi < mag.length - 1) {\n      const y0 = Math.log(mag[bi - 1] + 1e-12);\n      const y1 = Math.log(mag[bi] + 1e-12);\n      const y2 = Math.log(mag[bi + 1] + 1e-12);\n      const denom = y0 - 2 * y1 + y2;\n      if (Math.abs(denom) > 1e-9) {\n        const d = 0.5 * (y0 - y2) / denom;\n        if (Math.abs(d) < 1) amp = Math.exp(y1 - 0.5 * denom * d * d);\n      }\n    }\n    harmonics.push({ n, freq: fc, amp, peakBin: bi });\n  }\n  return harmonics;\n}\n\n// 谐波间中点的噪声底剖面 → 返回 floorAt(f)（对数域线性插值）\nfunction noiseFloorProfile(mag, sr, f0, fMax) {\n  const win = (mag.length - 1) * 2;\n  const binHz = sr / win;\n  const pts = [];\n  for (let n = 0; (n + 0.5) * f0 <= fMax; n++) {\n    const mf = (n + 0.5) * f0;\n    const mb = Math.round(mf / binHz);\n    if (mb > 1 && mb < mag.length - 1) {\n      pts.push({ f: mf, v: (mag[mb - 1] + mag[mb] + mag[mb + 1]) / 3 });\n    }\n  }\n  if (!pts.length) return { floorAt: () => 0, pts };\n  const floorAt = (f) => {\n    if (f <= pts[0].f) return pts[0].v;\n    if (f >= pts[pts.length - 1].f) return pts[pts.length - 1].v;\n    for (let i = 0; i < pts.length - 1; i++) {\n      if (f >= pts[i].f && f <= pts[i + 1].f) {\n        const t = (f - pts[i].f) / (pts[i + 1].f - pts[i].f);\n        const l0 = Math.log(pts[i].v + 1e-12), l1 = Math.log(pts[i + 1].v + 1e-12);\n        return Math.exp(l0 + (l1 - l0) * t);\n      }\n    }\n    return pts[pts.length - 1].v;\n  };\n  return { floorAt, pts };\n}\n\n// 管体频谱形状先验：n^-0.9 衰减 + 两个固定共振峰（1.2k / 3kHz）。\n// 形状固定、每音只拟合一个增益 → 不存在跨频带外推，逐音一致。\n// （若用户录制了无膜参考音阶，可用实测形状替换此先验。）\nfunction bodyShape(f) {\n  return 1\n    + 0.30 * Math.exp(-Math.pow((f - 1200) / 600, 2))\n    + 0.20 * Math.exp(-Math.pow((f - 3000) / 900, 2));\n}\n\n// 无膜基线：B(n,f) = C · n^-0.9 · bodyShape(f)。\n// C 取膜隆起频带（1.4k–6kHz）之外各谐波\"实测/模型\"比值的中位数，抗混响染色。\nfunction fitBaseline(harmonics) {\n  const hs = harmonics.filter(h => h.amp > 0);\n  if (hs.length === 0) return () => 0;\n  const ratio = (h) => h.amp / (Math.pow(h.n, -0.9) * bodyShape(h.freq));\n  let out = hs.filter(h => h.freq <= 1400 || h.freq >= 6000);\n  if (out.length < 2) out = hs;\n  const C = median(out.map(ratio));\n  return (n, f) => C * Math.pow(n, -0.9) * bodyShape(f);\n}\n\n// 膜频带\nconst MEMB_LO = 1500, MEMB_HI = 8000;\n\n// 用谐波和在 YIN 粗估附近精化基频（亚音分级，抗噪声裙干扰）\nfunction refineF0(mag, sr, f0rough) {\n  const win = (mag.length - 1) * 2;\n  const binHz = sr / win;\n  function logMagAt(f) {\n    const b = f / binHz;\n    const i = Math.floor(b);\n    if (i < 1 || i >= mag.length - 1) return -27.6; // log(1e-12)\n    const l0 = Math.log(mag[i] + 1e-12), l1 = Math.log(mag[i + 1] + 1e-12);\n    return l0 + (l1 - l0) * (b - i);\n  }\n  let best = f0rough, bestScore = -Infinity;\n  for (let k = -60; k <= 60; k++) {          // ±0.6%（约 ±10 音分），步长 ~0.17 音分\n    const f0 = f0rough * (1 + k * 0.0001);\n    let score = 0, w = 0;\n    for (let n = 1; n * f0 < 6000 && n <= 16; n++) {\n      score += logMagAt(n * f0) / n;\n      w += 1 / n;\n    }\n    score /= w;\n    if (score > bestScore) { bestScore = score; best = f0; }\n  }\n  return best;\n}\n\nfunction analyzeNote(samples, sr, event, allFrames, hopSec) {\n  const fr = event.frames;\n  // 稳态帧：去掉首尾 30%/20%，且能量不低于峰值的 30%\n  let peak = 0;\n  for (const f of fr) if (f.rms > peak) peak = f.rms;\n  const i0 = Math.floor(fr.length * 0.3);\n  const i1 = Math.max(i0 + 1, Math.ceil(fr.length * 0.8));\n  const steady = fr.slice(i0, i1).filter(f => f.rms > 0.3 * peak && f.f0 > 0);\n  if (steady.length === 0) return null;\n\n  const f0s = steady.map(f => f.f0);\n  const f0rough = median(f0s);\n  // 音高稳定度（基于帧轨迹）\n  const devs = f0s.map(f => 1200 * Math.log2(f / f0rough));\n  const meanDev = devs.reduce((a, b) => a + b, 0) / devs.length;\n  const pitchStd = Math.sqrt(devs.reduce((a, b) => a + (b - meanDev) * (b - meanDev), 0) / devs.length);\n  const maxDev = Math.max(...devs.map(Math.abs));\n\n  // 稳态区样本范围（用于 Welch 谱）\n  const firstIdx = event.startIdx + i0;\n  const lastIdx = Math.min(event.endIdx, event.startIdx + i1);\n  const hopSamp = Math.round(hopSec * sr);\n  const s0 = Math.max(0, firstIdx * hopSamp);\n  const s1 = Math.min(samples.length, (lastIdx + 1) * hopSamp + 4096);\n  const mag = welchSpectrum(samples, s0, s1, sr, 4096);\n  if (!mag) return null;\n\n  // 谱上精化基频（供谐波拾取定位；颤音会让谱峰偏向极值，音分不用它）\n  const f0spec = refineF0(mag, sr, f0rough);\n  // 音分：帧轨迹中位数附近的几何均值（颤音中心无偏）\n  const keep = f0s.filter(f => Math.abs(1200 * Math.log2(f / f0rough)) <= 25);\n  const f0 = Math.exp(keep.reduce((a, f) => a + Math.log(f), 0) / keep.length);\n  const midi = Math.round(freqToMidi(f0));\n  const cents = 1200 * Math.log2(f0 / midiToFreq(midi));\n\n  const fMax = Math.min(9000, sr / 2 - 200);\n  const rawHarm = pickHarmonics(mag, sr, f0spec, fMax);\n  const { floorAt, pts: floorPts } = noiseFloorProfile(mag, sr, f0spec, fMax);\n  const binHz = sr / 4096;\n  // 谐波幅度：峰值附近 ±0.9% 频带内积分能量（收回颤音调频边带），\n  // 扣除等宽噪声底，避免膜噪声裙/混响把积分窗垫高\n  const harmonics = rawHarm.map(h => {\n    const w = Math.max(1, Math.round(0.009 * h.freq / binHz));\n    const fl = floorAt(h.freq);\n    let e = 0;\n    for (let b = Math.max(1, h.peakBin - w); b <= Math.min(mag.length - 2, h.peakBin + w); b++) {\n      e += mag[b] * mag[b];\n    }\n    e -= (2 * w + 1) * fl * fl;\n    return { n: h.n, freq: h.freq, amp: Math.sqrt(Math.max(e, 1e-24)), ampPeak: h.amp };\n  });\n  const baseline = fitBaseline(harmonics);\n\n  // 膜频带谐波超出量：带内积分能量对比（混响染色是逐频率随机起伏，\n  // 积分后相互抵消；若逐谐波截断再求和会被起伏顶高）\n  let eMeas = 0, eBase = 0, nBand = 0;\n  const bandPeaks = [], bandMids = [];\n  for (const h of harmonics) {\n    if (h.freq < MEMB_LO || h.freq > MEMB_HI) continue;\n    const b = 1.08 * baseline(h.n, h.freq);\n    eMeas += h.amp * h.amp;\n    eBase += b * b;\n    nBand++;\n    bandPeaks.push(h.ampPeak);\n  }\n  for (const p of floorPts) {\n    if (p.f >= MEMB_LO && p.f <= MEMB_HI) bandMids.push(p.v);\n  }\n  const harmExcess = eBase > 0 ? Math.max(0, Math.sqrt(eMeas / eBase) - 1) : 0;\n  const skirt = bandPeaks.length && bandMids.length\n    ? median(bandMids) / (median(bandPeaks) + 1e-12) : 0;\n\n  // 嗡音强度 0..100：谐波超出 + 谐波间噪声裙\n  const buzzRaw = 0.60 * Math.tanh(harmExcess / 0.90) + 0.40 * Math.tanh(skirt / 0.045);\n  const buzz = Math.round(100 * Math.max(0, Math.min(1, buzzRaw)));\n\n  // 状态判定\n  let status = 'ok';\n  if (pitchStd > 25 || maxDev > 70) status = 'broken';       // 破音/炸膜\n  else if (buzz < 20) status = 'dead';                        // 膜没振起来\n  else if (buzz > 88) status = 'harsh';                       // 过响发炸\n\n  return {\n    midi, name: midiToName(midi), f0, cents,\n    pitchStd, maxDev, buzz, harmExcess, skirt,\n    nBandHarmonics: nBand,\n    startSec: event.startIdx * hopSec,\n    endSec: (event.endIdx + 1) * hopSec,\n    status,\n  };\n}\n\n// ---------- 整体分析入口 ----------\n\nfunction analyzeAudio(samples, sr, opts) {\n  const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());\n  const { frames, hop, maxRms } = pitchTrack(samples, sr, opts);\n  const events = segmentNotes(frames, hop, maxRms);\n  const notes = [];\n  const onProg = opts && opts.onProgress;\n  for (let ei = 0; ei < events.length; ei++) {\n    const r = analyzeNote(samples, sr, events[ei], frames, hop);\n    if (r) notes.push(r);\n    if (onProg) onProg(0.5 + 0.5 * ((ei + 1) / Math.max(1, events.length)));\n  }\n  // 音区分组（按音高排序三等分）\n  const sorted = notes.slice().sort((a, b) => a.midi - b.midi);\n  const third = Math.ceil(sorted.length / 3);\n  const regs = { low: sorted.slice(0, third), mid: sorted.slice(third, 2 * third), high: sorted.slice(2 * third) };\n  const regBuzz = {};\n  for (const k of ['low', 'mid', 'high']) {\n    regBuzz[k] = regs[k].length ? regs[k].reduce((a, n) => a + n.buzz, 0) / regs[k].length : 0;\n  }\n  const meanBuzz = notes.length ? notes.reduce((a, n) => a + n.buzz, 0) / notes.length : 0;\n  const nonzero = ['low', 'mid', 'high'].map(k => regBuzz[k]).filter(v => v > 3);\n  const uniformity = nonzero.length > 1 ? Math.max(...nonzero) / Math.min(...nonzero) : 1;\n\n  let verdict;\n  if (meanBuzz < 35) verdict = 'tight';        // 偏紧：发闷\n  else if (meanBuzz > 75) verdict = 'loose';   // 偏松：发炸\n  else verdict = 'good';\n\n  const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;\n  return {\n    notes, regBuzz, meanBuzz, uniformity, verdict,\n    brokenNotes: notes.filter(n => n.status === 'broken'),\n    deadNotes: notes.filter(n => n.status === 'dead'),\n    harshNotes: notes.filter(n => n.status === 'harsh'),\n    elapsedMs: elapsed,\n  };\n}\n\n\nself.onmessage = function (e) {\n  var data = e.data;\n  try {\n    var result = analyzeAudio(data.samples, data.sr, {\n      onProgress: function (v) { self.postMessage({ type: 'progress', value: v }); },\n    });\n    self.postMessage({ type: 'result', result: result });\n  } catch (err) {\n    self.postMessage({ type: 'error', message: String((err && err.message) || err) });\n  }\n};\n";
+</script>
+<script>
+// @ts-check
+// ui.js — 界面主线程逻辑（JSDoc 类型标注，可用 tsc --checkJs 校验）。
+// 依赖：synth.js（同页内联，提供 synthScale / MEMBRANE_PRESETS / DIZI_KEYS）
+//       WORKER_SRC（内联 Worker 源码字符串，含 dsp.js 全部内容）
+
+/* global synthScale, MEMBRANE_PRESETS, DIZI_KEYS, WORKER_SRC */
+
+/** @typedef {{ samples: Float32Array, sr: number, label: string }} AudioData */
+/** @typedef {{ midi:number, name:string, f0:number, cents:number, pitchStd:number, buzz:number, harmExcess:number, skirt:number, startSec:number, endSec:number, status:string }} NoteResult */
+/** @typedef {{ notes: NoteResult[], regBuzz: Record<string,number>, meanBuzz:number, uniformity:number, verdict:string, brokenNotes:NoteResult[], deadNotes:NoteResult[], harshNotes:NoteResult[], elapsedMs:number }} AnalysisResult */
+
+(function () {
+  'use strict';
+
+  // ---------- 全局状态 ----------
+  /** @type {AudioData|null} */
+  let audio = null;
+  /** @type {AnalysisResult|null} */
+  let result = null;
+  /** @type {AudioContext|null} */
+  let actx = null;
+  /** @type {AudioBufferSourceNode|null} */
+  let playing = null;
+  /** @type {MediaRecorder|null} */
+  let recorder = null;
+  let recordChunks = /** @type {Blob[]} */ ([]);
+
+  const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+  const STATUS_TEXT = { ok: '正常', dead: '膜未振起', broken: '破音', harsh: '过炸' };
+  const VERDICT_TEXT = {
+    tight: { cls: 'tight', text: '膜偏紧 · 声音发闷' },
+    good: { cls: 'good', text: '松紧合适 · 音色正常' },
+    loose: { cls: 'loose', text: '膜偏松 · 高音发炸' },
+  };
+
+  function getCtx() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  // ---------- 标签页 ----------
+  document.querySelectorAll('nav.tabs button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-tab');
+      document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('active', b === btn));
+      ['record', 'notes', 'curve', 'advice'].forEach((t) => {
+        $('page-' + t).hidden = t !== tab;
+      });
+      if (tab === 'curve') drawCurve();
+      if (tab === 'advice') renderAdvice();
+    });
+  });
+
+  // ---------- 合成测试音频 ----------
+  const synKey = /** @type {HTMLSelectElement} */ ($('syn-key'));
+  const synMembrane = /** @type {HTMLSelectElement} */ ($('syn-membrane'));
+  Object.keys(DIZI_KEYS).forEach((k) => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = DIZI_KEYS[k].label;
+    synKey.appendChild(o);
+  });
+  synKey.value = 'D';
+  Object.keys(MEMBRANE_PRESETS).forEach((k) => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = MEMBRANE_PRESETS[k].label;
+    synMembrane.appendChild(o);
+  });
+  synMembrane.value = 'good';
+
+  $('btn-synth').addEventListener('click', () => {
+    const status = $('record-status');
+    status.textContent = '合成中…';
+    setTimeout(() => {
+      try {
+        const gain = parseFloat(/** @type {HTMLSelectElement} */ ($('syn-gain')).value);
+        const rt60 = parseFloat(/** @type {HTMLSelectElement} */ ($('syn-reverb')).value);
+        const out = synthScale({
+          key: synKey.value,
+          membrane: synMembrane.value,
+          gain, rt60, sr: 44100,
+        });
+        const label = `合成：${DIZI_KEYS[synKey.value].label} · 膜${MEMBRANE_PRESETS[synMembrane.value].label}`
+          + ` · 力度${gain}` + (rt60 > 0 ? ` · 混响${rt60}s` : '');
+        setAudio(out.samples, out.sr, label);
+        status.textContent = '已合成测试音频，可回放或直接分析。';
+      } catch (e) {
+        status.textContent = '合成失败：' + e;
+      }
+    }, 30);
+  });
+
+  // ---------- 录音 ----------
+  $('btn-record').addEventListener('click', async () => {
+    const btn = $('btn-record');
+    if (recorder && recorder.state === 'recording') {
+      recorder.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordChunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (e) => { if (e.data.size) recordChunks.push(e.data); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        btn.textContent = '🎤 开始录音';
+        $('record-status').textContent = '录音结束，解码中…';
+        try {
+          const buf = await new Blob(recordChunks).arrayBuffer();
+          await decodeToAudio(buf, '麦克风录音');
+        } catch (e) {
+          $('record-status').textContent = '录音解码失败：' + e;
+        }
+      };
+      recorder.start();
+      btn.textContent = '⏹ 停止录音';
+      $('record-status').textContent = '录音中…吹一段两个八度的音阶，每个音 0.5–1 秒。';
+    } catch (e) {
+      $('record-status').textContent = '无法访问麦克风（' + e + '）。可改用上传文件或合成音频。';
+    }
+  });
+
+  // ---------- 上传 ----------
+  $('file-input').addEventListener('change', async (e) => {
+    const f = /** @type {HTMLInputElement} */ (e.target).files?.[0];
+    if (!f) return;
+    $('record-status').textContent = '解码中…';
+    try {
+      await decodeToAudio(await f.arrayBuffer(), f.name);
+    } catch (err) {
+      $('record-status').textContent = '文件解码失败：' + err;
+    }
+  });
+
+  async function decodeToAudio(buf, label) {
+    const ctx = getCtx();
+    const ab = await ctx.decodeAudioData(buf);
+    const ch0 = ab.getChannelData(0);
+    let mono;
+    if (ab.numberOfChannels > 1) {
+      mono = new Float32Array(ch0.length);
+      for (let c = 0; c < ab.numberOfChannels; c++) {
+        const d = ab.getChannelData(c);
+        for (let i = 0; i < d.length; i++) mono[i] += d[i] / ab.numberOfChannels;
+      }
+    } else {
+      mono = new Float32Array(ch0);
+    }
+    setAudio(mono, ab.sampleRate, label);
+    $('record-status').textContent = '已载入音频，可回放或直接分析。';
+  }
+
+  // ---------- 音频载入后的通用处理 ----------
+  /** @param {Float32Array} samples @param {number} sr @param {string} label */
+  function setAudio(samples, sr, label) {
+    stopPlayback();
+    audio = { samples, sr, label };
+    result = null;
+    $('audio-card').hidden = false;
+    $('analyze-card').hidden = false;
+    $('audio-info').textContent = `${label} · ${(samples.length / sr).toFixed(1)} 秒 · ${sr} Hz`;
+    $('analyze-progress').style.width = '0%';
+    $('analyze-status').textContent = '就绪。谐波与嗡音分析在 Web Worker 中进行，不卡顿界面。';
+    drawWave();
+    renderNotes();
+    renderAdvice();
+  }
+
+  function drawWave() {
+    if (!audio) return;
+    const cv = /** @type {HTMLCanvasElement} */ ($('wave-canvas'));
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth * dpr, H = cv.clientHeight * dpr;
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, W, H);
+    const s = audio.samples;
+    const step = Math.max(1, Math.floor(s.length / W));
+    g.strokeStyle = cssVar('--accent') || '#b3541e';
+    g.lineWidth = dpr;
+    g.beginPath();
+    for (let x = 0; x < W; x++) {
+      let mn = 1, mx = -1;
+      const off = x * step;
+      for (let j = 0; j < step && off + j < s.length; j++) {
+        const v = s[off + j];
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+      }
+      const y0 = (1 - (mx + 1) / 2) * H, y1 = (1 - (mn + 1) / 2) * H;
+      g.moveTo(x, y0); g.lineTo(x, Math.max(y1, y0 + 1));
+    }
+    g.stroke();
+    // 分析完成后叠加音符边界
+    if (result) {
+      g.strokeStyle = cssVar('--muted') || '#888';
+      g.lineWidth = dpr;
+      const dur = s.length / audio.sr;
+      for (const n of result.notes) {
+        const x = (n.startSec / dur) * W;
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke();
+      }
+    }
+  }
+
+  // ---------- 回放（Web Audio） ----------
+  function stopPlayback() {
+    if (playing) { try { playing.stop(); } catch (e) { /* 已停止 */ } playing = null; }
+    $('btn-play').textContent = '▶ 播放';
+  }
+
+  /** @param {number} t0 @param {number} t1 */
+  function playRange(t0, t1) {
+    if (!audio) return;
+    stopPlayback();
+    const ctx = getCtx();
+    const buf = ctx.createBuffer(1, audio.samples.length, audio.sr);
+    buf.copyToChannel(audio.samples, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0, Math.max(0, t0), Math.max(0.05, t1 - t0));
+    playing = src;
+    src.onended = () => { if (playing === src) { playing = null; $('btn-play').textContent = '▶ 播放'; } };
+  }
+
+  $('btn-play').addEventListener('click', () => {
+    if (playing) { stopPlayback(); return; }
+    if (!audio) return;
+    playRange(0, audio.samples.length / audio.sr);
+    $('btn-play').textContent = '⏹ 停止';
+  });
+
+  // ---------- 分析（Web Worker） ----------
+  $('btn-analyze').addEventListener('click', () => {
+    if (!audio) return;
+    const btn = /** @type {HTMLButtonElement} */ ($('btn-analyze'));
+    btn.disabled = true;
+    $('analyze-status').textContent = '分析中…';
+    let worker;
+    try {
+      worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
+    } catch (e) {
+      $('analyze-status').textContent = '无法创建 Worker：' + e;
+      btn.disabled = false;
+      return;
+    }
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'progress') {
+        $('analyze-progress').style.width = Math.round(m.value * 100) + '%';
+      } else if (m.type === 'result') {
+        result = m.result;
+        $('analyze-progress').style.width = '100%';
+        $('analyze-status').textContent =
+          `完成：检出 ${result.notes.length} 个音，耗时 ${Math.round(result.elapsedMs)} ms。见「逐音分析」「膜音曲线」「贴膜建议」。`;
+        btn.disabled = false;
+        worker.terminate();
+        drawWave();
+        renderNotes();
+        drawCurve();
+        renderAdvice();
+      } else if (m.type === 'error') {
+        $('analyze-status').textContent = '分析出错：' + m.message;
+        btn.disabled = false;
+        worker.terminate();
+      }
+    };
+    const copy = new Float32Array(audio.samples); //  transferable 副本
+    worker.postMessage({ samples: copy, sr: audio.sr }, [copy.buffer]);
+  });
+
+  // ---------- 页 2：逐音分析 ----------
+  function renderNotes() {
+    const table = $('notes-table');
+    const tbody = table.querySelector('tbody');
+    tbody.innerHTML = '';
+    if (!result) {
+      $('notes-summary').textContent = '先在「吹奏录音」页完成分析。';
+      table.hidden = true;
+      return;
+    }
+    $('notes-summary').textContent =
+      `共 ${result.notes.length} 个音 · 平均嗡音强度 ${result.meanBuzz.toFixed(0)} · 分析耗时 ${Math.round(result.elapsedMs)} ms`;
+    table.hidden = false;
+    result.notes.forEach((n, i) => {
+      const tr = document.createElement('tr');
+      const centsTxt = (n.cents >= 0 ? '+' : '') + n.cents.toFixed(1);
+      tr.innerHTML =
+        `<td>${i + 1}</td><td>${n.name}</td><td>${n.f0.toFixed(1)} Hz</td>` +
+        `<td>${centsTxt}</td>` +
+        `<td><div class="buzzbar"><div style="width:${n.buzz}%"></div></div></td>` +
+        `<td><span class="tag ${n.status}">${STATUS_TEXT[n.status] || n.status}</span> ${n.buzz}</td>`;
+      tr.addEventListener('click', () => playRange(n.startSec, n.endSec + 0.05));
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ---------- 页 3：膜音曲线 ----------
+  function drawCurve() {
+    const cv = /** @type {HTMLCanvasElement} */ ($('curve-canvas'));
+    if (!cv || $('page-curve').hidden) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth * dpr, H = cv.clientHeight * dpr;
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, W, H);
+    const stats = $('curve-stats');
+    stats.innerHTML = '';
+    if (!result || !result.notes.length) {
+      g.fillStyle = cssVar('--muted');
+      g.font = `${13 * dpr}px sans-serif`;
+      g.fillText('先在「吹奏录音」页完成分析。', 16 * dpr, 30 * dpr);
+      return;
+    }
+    const notes = result.notes.slice().sort((a, b) => a.midi - b.midi);
+    const padL = 44 * dpr, padR = 16 * dpr, padT = 18 * dpr, padB = 34 * dpr;
+    const m0 = notes[0].midi - 1, m1 = notes[notes.length - 1].midi + 1;
+    const x = (/** @type {number} */ m) => padL + ((m - m0) / (m1 - m0)) * (W - padL - padR);
+    const y = (/** @type {number} */ v) => padT + (1 - v / 100) * (H - padT - padB);
+    // 音区底色
+    const third = Math.ceil(notes.length / 3);
+    const regs = [
+      { a: notes[0].midi - 0.5, b: notes[third - 1].midi + 0.5, label: '低音区', c: 'rgba(21,101,192,.07)' },
+      { a: notes[third - 1].midi + 0.5, b: notes[Math.min(2 * third - 1, notes.length - 1)].midi + 0.5, label: '中音区', c: 'rgba(46,125,50,.07)' },
+      { a: notes[Math.min(2 * third - 1, notes.length - 1)].midi + 0.5, b: notes[notes.length - 1].midi + 0.5, label: '高音区', c: 'rgba(179,84,30,.07)' },
+    ];
+    for (const r of regs) {
+      g.fillStyle = r.c;
+      g.fillRect(x(r.a), padT, x(r.b) - x(r.a), H - padT - padB);
+      g.fillStyle = cssVar('--muted');
+      g.font = `${11 * dpr}px sans-serif`;
+      g.fillText(r.label, x(r.a) + 6 * dpr, padT + 14 * dpr);
+    }
+    // 网格与阈值线
+    g.font = `${10 * dpr}px sans-serif`;
+    for (const v of [0, 20, 40, 60, 80, 100]) {
+      g.strokeStyle = cssVar('--line');
+      g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke();
+      g.fillStyle = cssVar('--muted');
+      g.fillText(String(v), 10 * dpr, y(v) + 3 * dpr);
+    }
+    for (const [v, label, color] of [[20, '不振阈', cssVar('--info')], [88, '过炸阈', cssVar('--bad')]]) {
+      g.strokeStyle = color;
+      g.setLineDash([5 * dpr, 4 * dpr]);
+      g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = color;
+      g.fillText(label, W - padR - 40 * dpr, y(v) - 4 * dpr);
+    }
+    // 音名刻度
+    g.fillStyle = cssVar('--muted');
+    for (const n of notes) {
+      g.fillText(n.name, x(n.midi) - 8 * dpr, H - 12 * dpr);
+    }
+    // 连线与数据点
+    const colors = { ok: cssVar('--ok'), dead: cssVar('--info'), broken: cssVar('--bad'), harsh: cssVar('--warn') };
+    g.strokeStyle = cssVar('--accent');
+    g.lineWidth = 1.5 * dpr;
+    g.beginPath();
+    notes.forEach((n, i) => { const px = x(n.midi), py = y(n.buzz); if (i === 0) g.moveTo(px, py); else g.lineTo(px, py); });
+    g.stroke();
+    for (const n of notes) {
+      g.fillStyle = colors[n.status] || cssVar('--accent');
+      g.beginPath();
+      g.arc(x(n.midi), y(n.buzz), 4.5 * dpr, 0, Math.PI * 2);
+      g.fill();
+    }
+    // 统计
+    const rb = result.regBuzz;
+    stats.innerHTML =
+      stat('低/中/高音区均值', `${rb.low.toFixed(0)} / ${rb.mid.toFixed(0)} / ${rb.high.toFixed(0)}`) +
+      stat('平均嗡音强度', result.meanBuzz.toFixed(0)) +
+      stat('音区均匀度(越小越匀)', result.uniformity.toFixed(2)) +
+      stat('破音 / 未振起', `${result.brokenNotes.length} / ${result.deadNotes.length} 音`);
+  }
+
+  function stat(k, v) {
+    return `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  }
+
+  // ---------- 页 4：贴膜建议 ----------
+  let wrinkle = 'cross';
+  document.querySelectorAll('input[name="wrinkle"]').forEach((r) => {
+    r.addEventListener('change', (e) => {
+      wrinkle = /** @type {HTMLInputElement} */ (e.target).value;
+      renderAdvice();
+    });
+  });
+
+  function renderAdvice() {
+    if (!result) {
+      $('advice-verdict').innerHTML = '<span class="hint">先在「吹奏录音」页完成分析。</span>';
+      $('advice-stats').innerHTML = '';
+      $('advice-detail-card').hidden = true;
+      $('advice-wrinkle-card').hidden = true;
+      return;
+    }
+    const v = VERDICT_TEXT[result.verdict];
+    $('advice-verdict').innerHTML =
+      `<span class="verdict ${v.cls}">${v.text}</span>` +
+      `<div class="hint" style="margin-top:6px;">平均嗡音强度 ${result.meanBuzz.toFixed(0)} / 100` +
+      `（参考：&lt;35 偏紧发闷，35–78 合适，&gt;78 偏松发炸）</div>`;
+    const rb = result.regBuzz;
+    $('advice-stats').innerHTML =
+      stat('低音区嗡音', rb.low.toFixed(0)) +
+      stat('中音区嗡音', rb.mid.toFixed(0)) +
+      stat('高音区嗡音', rb.high.toFixed(0)) +
+      stat('音区均匀度', result.uniformity.toFixed(2));
+
+    // 问题定位
+    const probs = [];
+    if (result.deadNotes.length) {
+      probs.push(`<div>🔇 <b>膜未振起</b>：${result.deadNotes.map((n) => n.name).join('、')}——这些音上笛膜没有参与振动，声音发直发干，多因膜贴得太紧。</div>`);
+    }
+    if (result.brokenNotes.length) {
+      probs.push(`<div>💥 <b>破音</b>：${result.brokenNotes.map((n) => n.name).join('、')}——这些音上膜振动失控（音高晃动超过 ±25 音分），多因膜太松或褶皱跨过膜孔中心。</div>`);
+    }
+    if (result.harshNotes.length) {
+      probs.push(`<div>📢 <b>嗡音过炸</b>：${result.harshNotes.map((n) => n.name).join('、')}——噪声成分过重，音色毛糙。</div>`);
+    }
+    if (result.uniformity > 1.8) {
+      probs.push(`<div>📉 <b>各音区不均匀</b>：嗡音强度最高与最低音区相差 ${result.uniformity.toFixed(1)} 倍，膜的松紧可能沿膜孔分布不均。</div>`);
+    }
+    $('advice-problems').innerHTML = probs.length
+      ? probs.join('')
+      : '<div class="hint">未发现明显问题音。</div>';
+    $('advice-detail-card').hidden = false;
+
+    // 贴膜操作建议
+    $('advice-wrinkle-card').hidden = false;
+    const tips = [];
+    if (result.verdict === 'tight') {
+      tips.push('总体<b>偏紧</b>：把膜放松一点。用指腹蘸极少量的水，沿膜孔两侧长边轻轻按压，让膜向孔心微微松坠，揉出细密的横向皱纹，然后吹低音区试听。');
+    } else if (result.verdict === 'loose') {
+      tips.push('总体<b>偏松</b>：把膜绷紧一点。用阿胶（或白芨）蘸水在膜孔一端轻点，趁润把膜向该端轻拉少许，褶皱会变细变密，高音即不再发炸。');
+    } else {
+      tips.push('总体松紧合适，保持当前状态；若个别音仍不理想，参考下面的问题音微调。');
+    }
+    if (result.deadNotes.length) {
+      tips.push(`${result.deadNotes.map((n) => n.name).join('、')} 膜没振起来：局部再松一点——蘸水轻压这几音对应的膜面区域，或整体松膜后重试。`);
+    }
+    if (result.brokenNotes.length) {
+      tips.push(`${result.brokenNotes.map((n) => n.name).join('、')} 破音：局部再紧一点，并检查褶皱是否跨过膜孔正中央——中央应贴平，细纹分布在两侧。`);
+    }
+    if (wrinkle === 'none') {
+      tips.push('膜面几乎没有褶皱：膜很难振动，音色会偏闷。贴膜时涂胶后应用两手拇指轻轻对捻，让膜起一层均匀的细横皱。');
+    } else if (wrinkle === 'cross') {
+      tips.push('横向细纹是理想状态，与测量结果相互印证，继续保持。');
+    } else if (wrinkle === 'long') {
+      tips.push('竖向纹路说明膜被纵向拉紧，嗡音通常偏弱、发音偏闷，建议揭下重贴：涂胶后让膜自然横向起皱再贴。');
+    } else if (wrinkle === 'messy') {
+      tips.push('褶皱杂乱会导致各音区响应忽强忽弱，建议重贴：胶要薄而匀，一次成型，不要反复挪动。');
+    }
+    tips.push('每次只微调一点，重新吹一遍音阶对比分析曲线，两三次即可到位。');
+    $('advice-list').innerHTML = tips.map((t) => `<li>${t}</li>`).join('');
+  }
+
+  window.addEventListener('resize', () => { drawWave(); drawCurve(); });
+})();
+
+</script>

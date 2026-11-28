@@ -1,0 +1,200 @@
+<title>笛膜音色分析仪</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root {
+    --bg: #f6f4ef; --panel: #ffffff; --fg: #2b2620; --muted: #7a7264;
+    --accent: #b3541e; --accent-soft: #f3e2d4; --line: #e3ddd0;
+    --ok: #2e7d32; --warn: #b3541e; --bad: #b3261e; --info: #1565c0;
+    --bar-bg: #ece7db;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1c1a17; --panel: #26231f; --fg: #e8e2d6; --muted: #9a917f;
+      --accent: #e08a54; --accent-soft: #3d2c20; --line: #3a352c;
+      --ok: #7bc47f; --warn: #e0a054; --bad: #e57373; --info: #64b5f6;
+      --bar-bg: #332f28; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1a17; --panel: #26231f; --fg: #e8e2d6; --muted: #9a917f;
+    --accent: #e08a54; --accent-soft: #3d2c20; --line: #3a352c;
+    --ok: #7bc47f; --warn: #e0a054; --bad: #e57373; --info: #64b5f6;
+    --bar-bg: #332f28; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px)); }
+  h1 { font-size: 22px; margin: 8px 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  nav.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  nav.tabs button {
+    border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+    padding: 8px 14px; border-radius: 999px; font-size: 14px; cursor: pointer;
+  }
+  nav.tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 10px; }
+  label.field { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
+  select, input[type="file"]::file-selector-button {
+    background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; font-size: 14px;
+  }
+  button.btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 10px;
+    padding: 9px 18px; font-size: 14px; cursor: pointer;
+  }
+  button.btn.ghost { background: var(--panel); color: var(--fg); border: 1px solid var(--line); }
+  button.btn:disabled { opacity: 0.45; cursor: default; }
+  canvas.wave { width: 100%; height: 120px; background: var(--bar-bg); border-radius: 10px; }
+  canvas.curve { width: 100%; height: 340px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.6; }
+  table.notes { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.notes th, table.notes td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+  table.notes th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  table.notes tr { cursor: pointer; }
+  table.notes tbody tr:hover { background: var(--accent-soft); }
+  .buzzbar { height: 8px; border-radius: 4px; background: var(--bar-bg); overflow: hidden; min-width: 60px; }
+  .buzzbar > div { height: 100%; background: var(--accent); }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  .tag.ok { background: rgba(46,125,50,.15); color: var(--ok); }
+  .tag.dead { background: rgba(21,101,192,.15); color: var(--info); }
+  .tag.broken { background: rgba(179,38,30,.15); color: var(--bad); }
+  .tag.harsh { background: rgba(179,84,30,.15); color: var(--warn); }
+  .verdict { font-size: 20px; font-weight: 600; }
+  .verdict.tight { color: var(--info); }
+  .verdict.good { color: var(--ok); }
+  .verdict.loose { color: var(--warn); }
+  .progress { height: 6px; background: var(--bar-bg); border-radius: 3px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0%; background: var(--accent); transition: width .15s; }
+  .statgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .stat { background: var(--bar-bg); border-radius: 10px; padding: 10px 12px; }
+  .stat .v { font-size: 20px; font-weight: 600; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  ul.advice { margin: 8px 0; padding-left: 20px; line-height: 1.9; font-size: 14px; }
+  .radios { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+  .radios label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+
+<div class="wrap">
+  <h1>笛膜音色分析仪</h1>
+  <div class="sub">吹一段两个八度的音阶，分析笛膜松紧：逐音嗡音强度 · 破音定位 · 贴膜建议</div>
+
+  <nav class="tabs">
+    <button data-tab="record" class="active">吹奏录音</button>
+    <button data-tab="notes">逐音分析</button>
+    <button data-tab="curve">膜音曲线</button>
+    <button data-tab="advice">贴膜建议</button>
+  </nav>
+
+  <!-- 页 1：录音 -->
+  <section id="page-record">
+    <div class="card">
+      <h2>1. 获取吹奏音频</h2>
+      <div class="row">
+        <button class="btn ghost" id="btn-record">🎤 开始录音</button>
+        <label class="field">或上传音频文件
+          <input type="file" id="file-input" accept="audio/*">
+        </label>
+      </div>
+      <div class="row" style="margin-top:14px; border-top:1px solid var(--line); padding-top:14px;">
+        <span class="hint">没有笛子？合成一段测试音频：</span>
+      </div>
+      <div class="row">
+        <label class="field">调门
+          <select id="syn-key"></select>
+        </label>
+        <label class="field">笛膜松紧
+          <select id="syn-membrane"></select>
+        </label>
+        <label class="field">吹奏力度
+          <select id="syn-gain">
+            <option value="0.45">轻</option>
+            <option value="1" selected>中</option>
+            <option value="1.6">强</option>
+          </select>
+        </label>
+        <label class="field">房间混响
+          <select id="syn-reverb">
+            <option value="0" selected>无</option>
+            <option value="0.4">0.4 秒</option>
+            <option value="1.0">1.0 秒</option>
+          </select>
+        </label>
+        <button class="btn ghost" id="btn-synth">🧪 合成两个八度音阶</button>
+      </div>
+      <div class="hint" id="record-status" style="margin-top:10px;">请录音、上传或合成一段音阶（建议每个音吹 0.5–1 秒）。</div>
+    </div>
+
+    <div class="card" id="audio-card" hidden>
+      <h2>2. 回放与波形</h2>
+      <canvas class="wave" id="wave-canvas"></canvas>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn ghost" id="btn-play">▶ 播放</button>
+        <span class="hint" id="audio-info"></span>
+      </div>
+    </div>
+
+    <div class="card" id="analyze-card" hidden>
+      <h2>3. 分析笛膜</h2>
+      <div class="row">
+        <button class="btn" id="btn-analyze">开始分析</button>
+        <div class="progress" style="flex:1; min-width:120px;"><div id="analyze-progress"></div></div>
+      </div>
+      <div class="hint" id="analyze-status" style="margin-top:8px;">谐波与嗡音分析在 Web Worker 中进行，不卡顿界面。</div>
+    </div>
+  </section>
+
+  <!-- 页 2：逐音分析 -->
+  <section id="page-notes" hidden>
+    <div class="card">
+      <h2>逐音分析结果</h2>
+      <div class="hint" id="notes-summary">先在「吹奏录音」页完成分析。</div>
+      <div style="overflow-x:auto;">
+        <table class="notes" id="notes-table" hidden>
+          <thead>
+            <tr><th>#</th><th>音名</th><th>频率</th><th>音分偏差</th><th>嗡音强度</th><th>状态</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="hint" style="margin-top:8px;">点击任意一行可单独回放该音。音分偏差 ±5 以内为正常。</div>
+    </div>
+  </section>
+
+  <!-- 页 3：膜音曲线 -->
+  <section id="page-curve" hidden>
+    <div class="card">
+      <h2>膜音曲线（嗡音强度 × 音高）</h2>
+      <canvas class="curve" id="curve-canvas"></canvas>
+      <div class="statgrid" id="curve-stats" style="margin-top:10px;"></div>
+    </div>
+  </section>
+
+  <!-- 页 4：贴膜建议 -->
+  <section id="page-advice" hidden>
+    <div class="card">
+      <h2>总体判断</h2>
+      <div id="advice-verdict"><span class="hint">先在「吹奏录音」页完成分析。</span></div>
+      <div class="statgrid" id="advice-stats" style="margin-top:12px;"></div>
+    </div>
+    <div class="card" id="advice-detail-card" hidden>
+      <h2>问题定位</h2>
+      <div id="advice-problems"></div>
+    </div>
+    <div class="card" id="advice-wrinkle-card" hidden>
+      <h2>贴膜建议</h2>
+      <div class="hint" style="margin-bottom:8px;">看一下膜孔上褶皱的方向，选择最接近的情况：</div>
+      <div class="radios" id="wrinkle-radios">
+        <label><input type="radio" name="wrinkle" value="none"> 几乎没有褶皱</label>
+        <label><input type="radio" name="wrinkle" value="cross" checked> 横向细纹</label>
+        <label><input type="radio" name="wrinkle" value="long"> 竖向纹路</label>
+        <label><input type="radio" name="wrinkle" value="messy"> 杂乱不规则</label>
+      </div>
+      <ul class="advice" id="advice-list"></ul>
+    </div>
+  </section>
+</div>
+
+/*__APP_SCRIPTS__*/

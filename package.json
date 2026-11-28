@@ -1,0 +1,11 @@
+{
+  "name": "dizi-membrane-analyzer",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "笛膜音色分析：从吹奏录音中分离笛膜贡献并给出贴膜建议",
+  "scripts": {
+    "test": "node test/run.mjs",
+    "build": "node build.mjs"
+  }
+}
